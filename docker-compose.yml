@@ -21,12 +21,43 @@ services:
       retries: 10
       start_period: 15s
 
-  # Пример подключения своей службы:
-  #
-  # worker:
-  #   build: .
-  #   depends_on:
-  #     provider:
-  #       condition: service_healthy
-  #   environment:
-  #     PROVIDER_URL: http://provider:8080
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: mail
+      POSTGRES_PASSWORD: mail
+      POSTGRES_DB: mail_threads
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mail -d mail_threads"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  worker:
+    build: .
+    depends_on:
+      provider:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      PROVIDER_URL: http://provider:8080
+      DATABASE_URL: postgres://mail:mail@postgres:5432/mail_threads
+    command: ["node", "dist/worker/index.js"]
+
+  exporter:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://mail:mail@postgres:5432/mail_threads
+    command: ["node", "dist/exporter/index.js"]
+    volumes:
+      - ./out:/app/out
+
+volumes:
+  pgdata:
